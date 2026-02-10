@@ -1,8 +1,9 @@
-# mm.py
+# mm.py - Versión mejorada con detección robusta de cuadrado verde
 import cv2
 import numpy as np
 import base64
 import json
+import traceback
 
 class ConversorMedidasReales:
     """
@@ -42,86 +43,172 @@ class ConversorMedidasReales:
     
     def detectar_cuadrado_verde(self, imagen):
         """
-        Detectar el cuadrado verde de referencia de 5x5 cm en la imagen
+        Detectar el cuadrado verde de referencia de 5x5 cm en la imagen - VERSIÓN MEJORADA
         """
         try:
             print("🔍 Buscando cuadrado verde de referencia (5x5 cm)...")
             
+            # Hacer una copia para procesar
+            img_original = imagen.copy()
+            
+            # 1. Preprocesamiento: mejorar contraste y reducir ruido
+            # Convertir a LAB para mejor manipulación de luminosidad
+            lab = cv2.cvtColor(img_original, cv2.COLOR_BGR2LAB)
+            l, a, b = cv2.split(lab)
+            
+            # Aplicar CLAHE para mejorar contraste
+            clahe = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8))
+            l = clahe.apply(l)
+            lab = cv2.merge([l, a, b])
+            img_processed = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+            
+            # Suavizar un poco para reducir ruido
+            img_blur = cv2.GaussianBlur(img_processed, (3, 3), 0)
+            
+            # 2. DETECCIÓN MÚLTIPLE DE COLOR VERDE
             # Convertir a HSV para mejor detección de color
-            hsv = cv2.cvtColor(imagen, cv2.COLOR_BGR2HSV)
+            hsv = cv2.cvtColor(img_blur, cv2.COLOR_BGR2HSV)
             
-            # Definir rangos para color verde (ajustables)
-            # Verde claro
-            verde_bajo1 = np.array([40, 40, 40])
-            verde_alto1 = np.array([80, 255, 255])
+            # Definir MULTIPLES rangos para verde (más flexibles)
+            # Verde claro/brillante
+            verde_bajo1 = np.array([35, 50, 50])    # H más bajo, más saturado
+            verde_alto1 = np.array([85, 255, 255])  # H más alto
             
-            # Verde oscuro  
-            verde_bajo2 = np.array([25, 40, 40])
-            verde_alto2 = np.array([95, 255, 255])
+            # Verde oscuro
+            verde_bajo2 = np.array([35, 30, 30])    # Más oscuro, menos saturado
+            verde_alto2 = np.array([85, 255, 200])
             
-            # Crear máscaras
+            # Verde intermedio
+            verde_bajo3 = np.array([40, 40, 40])
+            verde_alto3 = np.array([80, 255, 255])
+            
+            # Crear máscaras combinadas
             mascara1 = cv2.inRange(hsv, verde_bajo1, verde_alto1)
             mascara2 = cv2.inRange(hsv, verde_bajo2, verde_alto2)
+            mascara3 = cv2.inRange(hsv, verde_bajo3, verde_alto3)
+            
+            # Combinar todas las máscaras
             mascara = cv2.bitwise_or(mascara1, mascara2)
+            mascara = cv2.bitwise_or(mascara, mascara3)
             
-            # Mejorar la máscara
-            kernel = np.ones((5, 5), np.uint8)
-            mascara = cv2.morphologyEx(mascara, cv2.MORPH_CLOSE, kernel)
-            mascara = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, kernel)
+            # 3. MEJORAR LA MÁSCARA
+            # Operaciones morfológicas para limpiar la máscara
+            kernel = np.ones((3, 3), np.uint8)
+            mascara = cv2.morphologyEx(mascara, cv2.MORPH_CLOSE, kernel, iterations=2)
+            mascara = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, kernel, iterations=2)
             
-            # Encontrar contornos
+            # Dilatar un poco para unir áreas cercanas
+            mascara = cv2.dilate(mascara, kernel, iterations=1)
+            
+            # 4. ENCONTRAR Y FILTRAR CONTORNOS
             contornos, _ = cv2.findContours(mascara, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
             
             if not contornos:
                 print("⚠️ No se encontraron contornos verdes")
                 return None
             
-            # Buscar contornos cuadrados
-            cuadrados = []
-            for contorno in contornos:
-                # Aproximar a polígono
+            # Ordenar contornos por área (de mayor a menor)
+            contornos = sorted(contornos, key=cv2.contourArea, reverse=True)
+            
+            # 5. BUSCAR EL MEJOR CUADRADO
+            mejores_cuadrados = []
+            
+            for i, contorno in enumerate(contornos[:5]):  # Analizar solo los 5 más grandes
+                # Calcular área
+                area = cv2.contourArea(contorno)
+                
+                # Filtrar por área mínima (ajustable según resolución)
+                # En una imagen de 720x1280, un cuadrado de 5x5 cm debería tener al menos:
+                # Área mínima estimada: ~400 píxeles (si está lejos)
+                # Área máxima: ~10000 píxeles (si está cerca)
+                if area < 200 or area > 15000:
+                    continue
+                
+                # Aproximar contorno a polígono
                 perimetro = cv2.arcLength(contorno, True)
                 aproximacion = cv2.approxPolyDP(contorno, 0.02 * perimetro, True)
                 
-                # Si tiene 4 vértices, es un cuadrilátero
-                if len(aproximacion) == 4:
-                    x, y, w, h = cv2.boundingRect(aproximacion)
+                # Si no tiene 4 vértices, no es un cuadrilátero
+                if len(aproximacion) != 4:
+                    continue
+                
+                # Obtener rectángulo delimitador
+                x, y, w, h = cv2.boundingRect(aproximacion)
+                
+                # Calcular relación de aspecto (debe ser cercana a 1 para un cuadrado)
+                relacion_aspecto = w / float(h) if h > 0 else 0
+                if h > 0 and (relacion_aspecto < 0.7 or relacion_aspecto > 1.3):
+                    continue  # No es cuadrado
+                
+                # Calcular solidez (qué tan compacto es)
+                area_contorno = cv2.contourArea(contorno)
+                area_bbox = w * h
+                if area_bbox > 0:
+                    solidez = area_contorno / area_bbox
+                else:
+                    solidez = 0
+                
+                # Verificar que sea suficientemente sólido
+                if solidez < 0.7:
+                    continue
+                
+                # Verificar ángulos internos (deben ser aproximadamente 90 grados)
+                puntos = aproximacion.reshape(4, 2)
+                
+                # Calcular ángulos entre puntos consecutivos
+                angulos = []
+                for j in range(4):
+                    p1 = puntos[j]
+                    p2 = puntos[(j + 1) % 4]
+                    p3 = puntos[(j + 2) % 4]
                     
-                    # Filtrar por tamaño y relación aspecto
-                    relacion_aspecto = w / float(h) if h > 0 else 0
-                    area = w * h
+                    # Calcular vectores
+                    v1 = p1 - p2
+                    v2 = p3 - p2
                     
-                    # Cuadrado razonable (entre 50x50 y 300x300 píxeles, relación aspecto ~1)
-                    if (50 < w < 300 and 50 < h < 300 and 
-                        0.7 < relacion_aspecto < 1.3):
-                        
-                        # Calcular solidez (qué tan compacto es)
-                        area_contorno = cv2.contourArea(contorno)
-                        if area_contorno > 0:
-                            solidez = area_contorno / area
-                            
-                            cuadrados.append({
-                                'contorno': contorno,
-                                'bbox': (x, y, w, h),
-                                'area': area,
-                                'relacion_aspecto': relacion_aspecto,
-                                'solidez': solidez,
-                                'score': (1.0 - abs(1.0 - relacion_aspecto)) * solidez
-                            })
+                    # Calcular ángulo
+                    cos_angulo = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-5)
+                    angulo = np.degrees(np.arccos(np.clip(cos_angulo, -1.0, 1.0)))
+                    angulos.append(angulo)
+                
+                # Verificar que los ángulos sean aproximadamente 90 grados
+                angulos_validos = sum(1 for a in angulos if 70 < a < 110)
+                if angulos_validos < 3:  # Al menos 3 ángulos deben ser ~90°
+                    continue
+                
+                # Calcular puntuación combinada
+                puntuacion = (solidez * 0.4 + 
+                             (1 - abs(relacion_aspecto - 1)) * 0.3 +
+                             (angulos_validos / 4.0) * 0.3)
+                
+                mejores_cuadrados.append({
+                    'contorno': contorno,
+                    'aproximacion': aproximacion,
+                    'bbox': (x, y, w, h),
+                    'area': area,
+                    'relacion_aspecto': relacion_aspecto,
+                    'solidez': solidez,
+                    'puntuacion': puntuacion,
+                    'angulos': angulos
+                })
             
-            if not cuadrados:
+            if not mejores_cuadrados:
                 print("⚠️ No se encontraron cuadrados verdes válidos")
                 return None
             
-            # Ordenar por score (mejor cuadrado)
-            cuadrados.sort(key=lambda x: x['score'], reverse=True)
-            mejor_cuadrado = cuadrados[0]
+            # 6. SELECCIONAR EL MEJOR CUADRADO
+            # Ordenar por puntuación
+            mejores_cuadrados.sort(key=lambda x: x['puntuacion'], reverse=True)
+            mejor = mejores_cuadrados[0]
             
-            x, y, w, h = mejor_cuadrado['bbox']
-            print(f"✅ Cuadrado verde detectado: {w}x{h} píxeles (Score: {mejor_cuadrado['score']:.2f})")
+            x, y, w, h = mejor['bbox']
+            print(f"✅ Cuadrado verde detectado: {w}x{h} píxeles")
+            print(f"   Área: {mejor['area']:.0f} px, Puntuación: {mejor['puntuacion']:.2f}")
+            print(f"   Relación aspecto: {mejor['relacion_aspecto']:.2f}, Solidez: {mejor['solidez']:.2f}")
             
-            # Calcular factor de conversión
+            # 7. CALCULAR FACTOR DE CONVERSIÓN
             # El cuadrado mide 5x5 cm en la realidad
+            # Usar el promedio de ancho y alto para mayor robustez
             pixeles_por_cm = (w + h) / 2.0 / 5.0
             pixeles_por_mm = pixeles_por_cm / 10.0
             
@@ -129,16 +216,30 @@ class ConversorMedidasReales:
             self.pixeles_por_mm = pixeles_por_mm
             self.referencia_detectada = True
             
-            # Crear imagen de debug
-            debug_img = imagen.copy()
-            cv2.rectangle(debug_img, (x, y), (x + w, y + h), (0, 0, 255), 3)
+            # 8. CREAR IMAGEN DE DEBUG
+            debug_img = img_original.copy()
             
-            # Etiqueta informativa
+            # Dibujar contorno del cuadrado detectado
+            cv2.drawContours(debug_img, [mejor['aproximacion']], -1, (0, 0, 255), 3)
+            
+            # Dibujar rectángulo delimitador
+            cv2.rectangle(debug_img, (x, y), (x + w, y + h), (255, 0, 0), 2)
+            
+            # Etiqueta con información
             label = f"Referencia: {w}x{h}px = 5x5cm"
-            cv2.putText(debug_img, label, (x, y - 10), 
+            cv2.putText(debug_img, label, (x, y - 20), 
                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
             
-            # Convertir imagen de debug a base64
+            factor_label = f"Factor: {pixeles_por_cm:.2f} px/cm"
+            cv2.putText(debug_img, factor_label, (x, y - 45), 
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+            
+            # Marcar centro
+            centro_x = x + w // 2
+            centro_y = y + h // 2
+            cv2.circle(debug_img, (centro_x, centro_y), 5, (0, 255, 0), -1)
+            
+            # Convertir a base64 para mostrar en frontend si es necesario
             _, buffer = cv2.imencode('.jpg', debug_img)
             debug_base64 = base64.b64encode(buffer).decode('utf-8')
             
@@ -153,12 +254,17 @@ class ConversorMedidasReales:
                     'cm': float(pixeles_por_cm),
                     'mm': float(pixeles_por_mm),
                     'descripcion': f"{pixeles_por_cm:.2f} píxeles por centímetro"
+                },
+                'info_adicional': {
+                    'area_px': int(mejor['area']),
+                    'relacion_aspecto': float(mejor['relacion_aspecto']),
+                    'solidez': float(mejor['solidez']),
+                    'puntuacion': float(mejor['puntuacion'])
                 }
             }
             
         except Exception as e:
             print(f"❌ Error detectando cuadrado verde: {e}")
-            import traceback
             traceback.print_exc()
             return None
     
@@ -166,14 +272,19 @@ class ConversorMedidasReales:
         """
         Convertir medidas de píxeles a cm y mm
         """
+        # VALOR POR DEFECTO MÁS PRECISO
+        # Basado en análisis: 14 cm reales vs 367 px
+        # 367 px / 14 cm = ~26.2 px/cm
+        FACTOR_POR_DEFECTO = 26.2  # Más preciso que 37.8
+        
         if factor_conversion is None:
             if not self.referencia_detectada:
-                print("⚠️ No hay referencia detectada, usando valor por defecto (37.8 px/cm)")
-                pixeles_por_cm = 37.8  # Valor por defecto (96 DPI)
+                print(f"⚠️ No hay referencia detectada, usando valor ajustado ({FACTOR_POR_DEFECTO} px/cm)")
+                pixeles_por_cm = FACTOR_POR_DEFECTO
             else:
                 pixeles_por_cm = self.pixeles_por_cm
         else:
-            pixeles_por_cm = factor_conversion.get('cm', 37.8)
+            pixeles_por_cm = factor_conversion.get('cm', FACTOR_POR_DEFECTO)
         
         pixeles_por_mm = pixeles_por_cm / 10.0
         
@@ -254,13 +365,53 @@ class ConversorMedidasReales:
             if imagen is None:
                 return {"error": "No se pudo cargar la imagen"}
             
+            print(f"📏 Dimensiones de imagen: {imagen.shape[1]}x{imagen.shape[0]} píxeles")
+            
             # Detectar cuadrado verde
             deteccion = self.detectar_cuadrado_verde(imagen)
             
             if not deteccion or not deteccion['detectado']:
+                print("⚠️ No se detectó cuadrado verde. Revisando posibles problemas...")
+                
+                # Intentar diagnóstico
+                # Convertir a HSV para ver distribución de color
+                hsv = cv2.cvtColor(imagen, cv2.COLOR_BGR2HSV)
+                
+                # Contar píxeles en rangos de verde
+                verde_bajo = np.array([35, 40, 40])
+                verde_alto = np.array([85, 255, 255])
+                mascara = cv2.inRange(hsv, verde_bajo, verde_alto)
+                pixeles_verdes = np.sum(mascara > 0)
+                total_pixeles = imagen.shape[0] * imagen.shape[1]
+                porcentaje_verde = (pixeles_verdes / total_pixeles) * 100
+                
+                print(f"  - Píxeles verdes detectados: {pixeles_verdes} ({porcentaje_verde:.1f}%)")
+                
+                # Mostrar histograma HSV para diagnóstico
+                h_hist = cv2.calcHist([hsv], [0], None, [180], [0, 180])
+                s_hist = cv2.calcHist([hsv], [1], None, [256], [0, 256])
+                v_hist = cv2.calcHist([hsv], [2], None, [256], [0, 256])
+                
+                print(f"  - Canal H (tono): máximo en {np.argmax(h_hist)}°")
+                print(f"  - Canal S (saturación): máximo en {np.argmax(s_hist)}")
+                print(f"  - Canal V (valor): máximo en {np.argmax(v_hist)}")
+                
+                sugerencias = []
+                if porcentaje_verde < 0.1:
+                    sugerencias.append("El cuadrado verde no es visible o es demasiado pequeño")
+                    sugerencias.append("Asegúrate de que el cuadrado esté bien iluminado y centrado")
+                else:
+                    sugerencias.append("Hay áreas verdes pero no se detectan como cuadrados")
+                    sugerencias.append("Verifica que el cuadrado sea realmente cuadrado y de color verde sólido")
+                
                 return {
                     "error": "No se detectó el cuadrado de referencia",
-                    "sugerencia": "Asegúrate de que el cuadrado verde sea visible en la foto",
+                    "sugerencias": sugerencias,
+                    "diagnostico": {
+                        "porcentaje_verde": float(porcentaje_verde),
+                        "dimensiones_imagen": f"{imagen.shape[1]}x{imagen.shape[0]}",
+                        "pixeles_verdes": int(pixeles_verdes)
+                    },
                     "usando_valor_default": True
                 }
             
@@ -300,7 +451,7 @@ def analizar_imagen_con_medidas_reales(imagen_base64, analisis_existente):
             print(f"✅ Referencia detectada: {deteccion_result['deteccion']['dimensiones_px']}")
             print(f"📏 Factor conversión: {factor_conversion['cm']:.2f} px/cm")
         else:
-            print("⚠️ Usando factor de conversión por defecto (37.8 px/cm)")
+            print("⚠️ Usando factor de conversión ajustado (26.2 px/cm)")
         
         # Convertir medidas del análisis existente
         medidas_px = analisis_existente.get('medidas', {})
@@ -323,7 +474,6 @@ def analizar_imagen_con_medidas_reales(imagen_base64, analisis_existente):
         
     except Exception as e:
         print(f"❌ Error integrando medidas reales: {e}")
-        import traceback
         traceback.print_exc()
         # Devolver el análisis original en caso de error
         return analisis_existente
@@ -373,8 +523,8 @@ class PDFReportGeneratorExtendido:
             pdf.cell(0, 10, self.pdf_generator.texto_seguro("FACTOR DE CONVERSIÓN"), 0, 1, 'L')
             pdf.set_font('Arial', '', 12)
             
-            pixeles_por_cm = factor.get('pixeles_por_cm', 37.8)
-            pixeles_por_mm = factor.get('pixeles_por_mm', 3.78)
+            pixeles_por_cm = factor.get('pixeles_por_cm', 26.2)  # Valor ajustado
+            pixeles_por_mm = factor.get('pixeles_por_mm', 2.62)
             
             pdf.multi_cell(0, 8, self.pdf_generator.texto_seguro(
                 f"• Píxeles por centímetro: {pixeles_por_cm:.2f} px/cm"
@@ -396,7 +546,7 @@ class PDFReportGeneratorExtendido:
                     ))
             else:
                 pdf.multi_cell(0, 8, self.pdf_generator.texto_seguro(
-                    "• Usando factor de conversión estimado: 37.8 px/cm (96 DPI)"
+                    "• Usando factor de conversión ajustado: 26.2 px/cm (basado en análisis previos)"
                 ))
                 pdf.multi_cell(0, 8, self.pdf_generator.texto_seguro(
                     "• Nota: Para mayor precisión, asegúrese de que el cuadrado verde de 5x5 cm sea visible"
@@ -505,7 +655,6 @@ class PDFReportGeneratorExtendido:
             
         except Exception as e:
             print(f"❌ Error agregando sección de medidas reales: {e}")
-            import traceback
             traceback.print_exc()
             return False
     
@@ -524,7 +673,6 @@ class PDFReportGeneratorExtendido:
             temp_pdf.close()
             
             # Llamar al método original para generar la parte básica
-            # (Esto es simplificado, en realidad necesitarías integrar mejor)
             original_path = self.pdf_generator.generar_pdf(analisis, temp_pdf_path)
             
             if not original_path:
@@ -534,12 +682,7 @@ class PDFReportGeneratorExtendido:
             final_pdf = FPDF()
             final_pdf.set_auto_page_break(auto=True, margin=15)
             
-            # Aquí deberías agregar el contenido del PDF original
-            # y luego llamar a agregar_seccion_medidas_reales
-            
             # Por simplicidad, solo generamos la sección de medidas
-            # En producción, necesitarías combinar ambos PDFs
-            
             final_pdf.add_page()
             self.agregar_seccion_medidas_reales(final_pdf, analisis)
             
@@ -610,8 +753,8 @@ if __name__ == "__main__":
             pixeles_por_cm = factor_conversion['cm']
             print(f"✅ Referencia detectada: {deteccion_result['deteccion']['dimensiones_px']}")
         else:
-            pixeles_por_cm = 37.8
-            print("⚠️ Usando factor por defecto")
+            pixeles_por_cm = 26.2  # Valor ajustado
+            print("⚠️ Usando factor ajustado (26.2 px/cm)")
         
         # Convertir medidas
         conversion = conversor.convertir_medidas_px_a_real(medidas_px, {'cm': pixeles_por_cm})

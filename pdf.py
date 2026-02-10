@@ -352,6 +352,11 @@ class PDFReportGenerator:
             
             pdf.ln(10)
             
+            # ====================================================
+            # SECCIÓN COMENTADA: RECOMENDACIONES PARA GAFAS
+            # Se mantiene comentada según solicitud del usuario
+            # ====================================================
+            """
             # Recomendaciones para gafas
             if medidas_optometria:
                 # Verificar espacio para esta sección
@@ -420,6 +425,10 @@ class PDFReportGenerator:
                     pdf.multi_cell(0, 6, self.texto_seguro(f"• Evaluación: {evaluacion}"))
                 
                 pdf.ln(5)
+            """
+            # ====================================================
+            # FIN DE SECCIÓN COMENTADA
+            # ====================================================
             
             # Nota final
             pdf.set_font('Arial', 'I', 8)
@@ -603,19 +612,39 @@ class PDFReportGenerator:
             for tono in recomendaciones['tonos_evitar']:
                 pdf.multi_cell(0, 6, self.texto_seguro(f"{tono}"))
 
-    def generar_informe_detallado_medidas(self, pdf, medidas, recomendaciones=None):
+    def generar_informe_detallado_medidas(self, pdf, analisis, recomendaciones=None):
         """Generar seccion detallada de medidas con subtitulos, explicaciones y recomendaciones opticas"""
         
+        # Obtener medidas convertidas si existen
+        medidas_convertidas = analisis.get('medidas_convertidas', {})
+        medidas_cm = medidas_convertidas.get('medidas_cm', {})
+        medidas_px = analisis.get('medidas', {})
+        
+        # Verificar si tenemos medidas convertidas
+        usar_cm = bool(medidas_cm)
+        
         # --- MEDIDAS PRINCIPALES ---
-        pdf.set_font('Arial', 'B', 16)
-        pdf.cell(0, 12, self.texto_seguro('MEDIDAS PRINCIPALES (en pixeles)'), 0, 1, 'L')
+        if usar_cm:
+            pdf.set_font('Arial', 'B', 16)
+            pdf.cell(0, 12, self.texto_seguro('MEDIDAS PRINCIPALES (en cm)'), 0, 1, 'L')
+        else:
+            pdf.set_font('Arial', 'B', 16)
+            pdf.cell(0, 12, self.texto_seguro('MEDIDAS PRINCIPALES (en pixeles)'), 0, 1, 'L')
         pdf.ln(5)
         
         # A: Largo del rostro
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Largo Total del Rostro'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get('A', 0):.2f} px"))
+        
+        if usar_cm and 'A_cm' in medidas_cm:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_cm['A_cm']:.2f} cm"))
+            # También mostrar el valor en píxeles entre paréntesis
+            if 'A' in medidas_px:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"({medidas_px.get('A', 0):.2f} px)"))
+        else:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get('A', 0):.2f} px"))
+        
         pdf.multi_cell(0, 6, self.texto_seguro("Explicacion: Distancia vertical desde el centro de la frente hasta la punta de la barbilla. Representa la longitud total del rostro."))
         pdf.ln(3)
         
@@ -623,7 +652,14 @@ class PDFReportGenerator:
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Ancho de Pomulos'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get('B', 0):.2f} px"))
+        
+        if usar_cm and 'B_cm' in medidas_cm:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_cm['B_cm']:.2f} cm"))
+            if 'B' in medidas_px:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"({medidas_px.get('B', 0):.2f} px)"))
+        else:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get('B', 0):.2f} px"))
+        
         pdf.multi_cell(0, 6, self.texto_seguro("Explicacion: Distancia horizontal entre los puntos mas externos de los pomulos. Indica el ancho maximo del rostro."))
         pdf.ln(3)
         
@@ -631,7 +667,14 @@ class PDFReportGenerator:
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Ancho de la Frente'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get('C', 0):.2f} px"))
+        
+        if usar_cm and 'C_cm' in medidas_cm:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_cm['C_cm']:.2f} cm"))
+            if 'C' in medidas_px:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"({medidas_px.get('C', 0):.2f} px)"))
+        else:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get('C', 0):.2f} px"))
+        
         pdf.multi_cell(0, 6, self.texto_seguro("Explicacion: Distancia entre los puntos laterales de la frente. Determina la amplitud de la zona superior del rostro."))
         pdf.ln(3)
         
@@ -639,7 +682,14 @@ class PDFReportGenerator:
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Ancho de Mandibula'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get('D', 0):.2f} px"))
+        
+        if usar_cm and 'D_cm' in medidas_cm:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_cm['D_cm']:.2f} cm"))
+            if 'D' in medidas_px:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"({medidas_px.get('D', 0):.2f} px)"))
+        else:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get('D', 0):.2f} px"))
+        
         pdf.multi_cell(0, 6, self.texto_seguro("Explicacion: Distancia entre los puntos angulares de la mandibula. Define la estructura inferior del rostro."))
         pdf.ln(3)
         
@@ -647,7 +697,14 @@ class PDFReportGenerator:
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Ancho entre Sienes'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get('E', 0):.2f} px"))
+        
+        if usar_cm and 'E_cm' in medidas_cm:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_cm['E_cm']:.2f} cm"))
+            if 'E' in medidas_px:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"({medidas_px.get('E', 0):.2f} px)"))
+        else:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get('E', 0):.2f} px"))
+        
         pdf.multi_cell(0, 6, self.texto_seguro("Explicacion: Distancia horizontal entre las sienes. Representa el ancho en la zona media-alta del rostro."))
         pdf.ln(3)
         
@@ -655,20 +712,38 @@ class PDFReportGenerator:
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Distancia entre Ojos'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get('F', 0):.2f} px"))
+        
+        if usar_cm and 'F_cm' in medidas_cm:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_cm['F_cm']:.2f} cm"))
+            if 'F' in medidas_px:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"({medidas_px.get('F', 0):.2f} px)"))
+        else:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get('F', 0):.2f} px"))
+        
         pdf.multi_cell(0, 6, self.texto_seguro("Explicacion: Separacion horizontal entre los centros de ambos ojos. Afecta la armonia facial."))
         pdf.ln(10)
         
         # --- MEDIDAS PUPILARES ---
-        pdf.set_font('Arial', 'B', 16)
-        pdf.cell(0, 12, self.texto_seguro('MEDIDAS PUPILARES PARA GAFAS (en pixeles)'), 0, 1, 'L')
+        if usar_cm:
+            pdf.set_font('Arial', 'B', 16)
+            pdf.cell(0, 12, self.texto_seguro('MEDIDAS PUPILARES PARA GAFAS (en cm)'), 0, 1, 'L')
+        else:
+            pdf.set_font('Arial', 'B', 16)
+            pdf.cell(0, 12, self.texto_seguro('MEDIDAS PUPILARES PARA GAFAS (en pixeles)'), 0, 1, 'L')
         pdf.ln(5)
         
         # DNP_I
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Distancia Naso-Pupilar Izquierda (DNP_I)'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get('DNP_I', 0):.2f} px"))
+        
+        if usar_cm and 'DNP_I_cm' in medidas_cm:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_cm['DNP_I_cm']:.2f} cm"))
+            if 'DNP_I' in medidas_px:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"({medidas_px.get('DNP_I', 0):.2f} px)"))
+        else:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get('DNP_I', 0):.2f} px"))
+        
         pdf.multi_cell(0, 6, self.texto_seguro("Explicacion: Distancia desde la raiz de la nariz hasta el centro de la pupila del ojo izquierdo. Es fundamental para el centrado del lente izquierdo en la montura."))
         pdf.ln(3)
         
@@ -676,7 +751,14 @@ class PDFReportGenerator:
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Distancia Naso-Pupilar Derecha (DNP_D)'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get('DNP_D', 0):.2f} px"))
+        
+        if usar_cm and 'DNP_D_cm' in medidas_cm:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_cm['DNP_D_cm']:.2f} cm"))
+            if 'DNP_D' in medidas_px:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"({medidas_px.get('DNP_D', 0):.2f} px)"))
+        else:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get('DNP_D', 0):.2f} px"))
+        
         pdf.multi_cell(0, 6, self.texto_seguro("Explicacion: Distancia desde la raiz de la nariz hasta el centro de la pupila del ojo derecho. Es fundamental para el centrado del lente derecho en la montura."))
         pdf.ln(3)
         
@@ -684,7 +766,14 @@ class PDFReportGenerator:
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Distancia Inter-Pupilar (DIP)'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get('DIP', 0):.2f} px"))
+        
+        if usar_cm and 'DIP_cm' in medidas_cm:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_cm['DIP_cm']:.2f} cm"))
+            if 'DIP' in medidas_px:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"({medidas_px.get('DIP', 0):.2f} px)"))
+        else:
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get('DIP', 0):.2f} px"))
+        
         pdf.multi_cell(0, 6, self.texto_seguro("Explicacion: Distancia total entre los centros de ambas pupilas. Se verifica que DNP_I + DNP_D = DIP. Esta medida es crucial para el ajuste de la montura."))
         pdf.ln(3)
         
@@ -692,33 +781,45 @@ class PDFReportGenerator:
         pdf.set_font('Arial', 'B', 12)
         pdf.cell(0, 8, self.texto_seguro('Verificacion de Medidas'), 0, 1, 'L')
         pdf.set_font('Arial', '', 10)
-
-        diferencia = medidas.get('diferencia_DIP', 0)
-        pdf.multi_cell(0, 6, self.texto_seguro(f"Diferencia entre metodos: {diferencia:.2f} px"))
+        
+        # Obtener diferencia (en cm si está disponible)
+        if usar_cm:
+            # Calcular diferencia en cm
+            dnp_i_cm = medidas_cm.get('DNP_I_cm', 0)
+            dnp_d_cm = medidas_cm.get('DNP_D_cm', 0)
+            dip_cm = medidas_cm.get('DIP_cm', 0)
+            diferencia_cm = abs((dnp_i_cm + dnp_d_cm) - dip_cm)
+            diferencia = diferencia_cm
+            unidad = "cm"
+        else:
+            diferencia = medidas_px.get('diferencia_DIP', 0)
+            unidad = "px"
+        
+        pdf.multi_cell(0, 6, self.texto_seguro(f"Diferencia entre metodos: {diferencia:.2f} {unidad}"))
 
         # Evaluación con explicación detallada
-        if diferencia < 2:
+        if diferencia < (0.1 if usar_cm else 2):  # Umbral ajustado por unidad
             evaluacion = "[OK] Excelente precision en las mediciones"
-            explicacion = (f"La diferencia de {diferencia:.2f} px entre los metodos de medicion es minimo, indicando "
+            explicacion = (f"La diferencia de {diferencia:.2f} {unidad} entre los metodos de medicion es minimo, indicando "
                         "una consistencia excepcional en las mediciones. La suma de las distancias individuales "
                         "(DNP_I + DNP_D) coincide casi perfectamente con la distancia interpupilar directa (DIP).")
-        elif diferencia < 5:
+        elif diferencia < (0.3 if usar_cm else 5):
             evaluacion = "[OK] Buena precision en las mediciones"
-            explicacion = (f"La diferencia de {diferencia:.2f} px esta dentro del rango de variacion aceptable. "
+            explicacion = (f"La diferencia de {diferencia:.2f} {unidad} esta dentro del rango de variacion aceptable. "
                         "Las mediciones son consistentes y confiables para el montaje de gafas.")
-        elif diferencia < 10:
+        elif diferencia < (0.5 if usar_cm else 10):
             evaluacion = "[ADVERTENCIA] Precision moderada"
-            explicacion = (f"La diferencia de {diferencia:.2f} px sugiere una ligera variacion entre metodos. "
+            explicacion = (f"La diferencia de {diferencia:.2f} {unidad} sugiere una ligera variacion entre metodos. "
                         "Esto puede deberse a movimientos menores del rostro durante la captura. "
                         "Se recomienda verificacion visual pero las mediciones son utilizables.")
-        elif diferencia < 15:
+        elif diferencia < (0.8 if usar_cm else 15):
             evaluacion = "[ADVERTENCIA] Precision baja - verificacion recomendada"
-            explicacion = (f"La diferencia de {diferencia:.2f} px indica una discrepancia significativa. "
+            explicacion = (f"La diferencia de {diferencia:.2f} {unidad} indica una discrepancia significativa. "
                         "Puede deberse a asimetria facial pronunciada, movimiento durante la captura, "
                         "o error de medicion. Se recomienda verificacion manual.")
         else:
             evaluacion = "[ERROR] Discrepancia significativa"
-            explicacion = (f"La diferencia de {diferencia:.2f} px es demasiado alta. "
+            explicacion = (f"La diferencia de {diferencia:.2f} {unidad} es demasiado alta. "
                         "Esto puede indicar problemas en la deteccion de puntos faciales, "
                         "movimiento excesivo durante la captura, o asimetria facial extrema. "
                         "Se requiere verificacion manual y posible recaptura.")
@@ -736,25 +837,48 @@ class PDFReportGenerator:
         pdf.ln(5)
 
         # --- ANALISIS DE SIMETRIA FACIAL ---
-        if 'asimetria_px' in medidas:
-            asimetria = medidas.get('asimetria_px', 0)
+        if 'analisis_pupilar' in analisis and 'asimetria_px' in analisis['analisis_pupilar']:
+            asimetria_px = analisis['analisis_pupilar'].get('asimetria_px', 0)
+            asimetria_cm = asimetria_px / 37.8 if usar_cm else 0  # Convertir usando factor de conversión por defecto
+            
             pdf.set_font('Arial', 'B', 12)
             pdf.cell(0, 8, self.texto_seguro('Analisis de Simetria Facial'), 0, 1, 'L')
             pdf.set_font('Arial', '', 10)
-            pdf.multi_cell(0, 6, self.texto_seguro(f"Diferencia entre ojos: {asimetria:.2f} px"))
-
-            if asimetria < 3:
-                eval_simetria = "Simetria excelente"
-                explicacion_simetria = "Los ojos estan casi perfectamente alineados horizontalmente."
-            elif asimetria < 7:
-                eval_simetria = "Simetria buena"
-                explicacion_simetria = "Ligera asimetria natural, comun en la mayoria de personas."
-            elif asimetria < 12:
-                eval_simetria = "Simetria moderada"
-                explicacion_simetria = "Asimetria noticeable que puede requerir ajustes en el centrado de lentes."
+            
+            if usar_cm:
+                pdf.multi_cell(0, 6, self.texto_seguro(f"Diferencia entre ojos: {asimetria_cm:.2f} cm"))
+                asimetria_valor = asimetria_cm
             else:
-                eval_simetria = "Asimetria significativa"
-                explicacion_simetria = "Diferencia pronunciada que requiere centrado individualizado para cada ojo."
+                pdf.multi_cell(0, 6, self.texto_seguro(f"Diferencia entre ojos: {asimetria_px:.2f} px"))
+                asimetria_valor = asimetria_px
+            
+            # Umbrales ajustados según unidad
+            if usar_cm:
+                if asimetria_valor < 0.1:
+                    eval_simetria = "Simetria excelente"
+                    explicacion_simetria = "Los ojos estan casi perfectamente alineados horizontalmente."
+                elif asimetria_valor < 0.3:
+                    eval_simetria = "Simetria buena"
+                    explicacion_simetria = "Ligera asimetria natural, comun en la mayoria de personas."
+                elif asimetria_valor < 0.5:
+                    eval_simetria = "Simetria moderada"
+                    explicacion_simetria = "Asimetria noticeable que puede requerir ajustes en el centrado de lentes."
+                else:
+                    eval_simetria = "Asimetria significativa"
+                    explicacion_simetria = "Diferencia pronunciada que requiere centrado individualizado para cada ojo."
+            else:
+                if asimetria_valor < 3:
+                    eval_simetria = "Simetria excelente"
+                    explicacion_simetria = "Los ojos estan casi perfectamente alineados horizontalmente."
+                elif asimetria_valor < 7:
+                    eval_simetria = "Simetria buena"
+                    explicacion_simetria = "Ligera asimetria natural, comun en la mayoria de personas."
+                elif asimetria_valor < 12:
+                    eval_simetria = "Simetria moderada"
+                    explicacion_simetria = "Asimetria noticeable que puede requerir ajustes en el centrado de lentes."
+                else:
+                    eval_simetria = "Asimetria significativa"
+                    explicacion_simetria = "Diferencia pronunciada que requiere centrado individualizado para cada ojo."
 
             pdf.multi_cell(0, 6, self.texto_seguro(f"Evaluacion: {eval_simetria}"))
             pdf.multi_cell(0, 6, self.texto_seguro(f"Explicacion: {explicacion_simetria}"))
@@ -765,12 +889,20 @@ class PDFReportGenerator:
             pdf.cell(0, 6, self.texto_seguro("Implicaciones para montura de gafas:"), 0, 1, 'L')
             pdf.set_font('Arial', '', 9)
 
-            if asimetria < 5:
-                implicaciones = "Montura estandar con centrado simetrico."
-            elif asimetria < 10:
-                implicaciones = "Recomendado verificar centrado individual. Posible ajuste asimetrico del puente."
+            if usar_cm:
+                if asimetria_valor < 0.2:
+                    implicaciones = "Montura estandar con centrado simetrico."
+                elif asimetria_valor < 0.4:
+                    implicaciones = "Recomendado verificar centrado individual. Posible ajuste asimetrico del puente."
+                else:
+                    implicaciones = "Requiere montura con capacidad de ajuste asimetrico. Centrado individual para cada lente."
             else:
-                implicaciones = "Requiere montura con capacidad de ajuste asimetrico. Centrado individual para cada lente."
+                if asimetria_valor < 5:
+                    implicaciones = "Montura estandar con centrado simetrico."
+                elif asimetria_valor < 10:
+                    implicaciones = "Recomendado verificar centrado individual. Posible ajuste asimetrico del puente."
+                else:
+                    implicaciones = "Requiere montura con capacidad de ajuste asimetrico. Centrado individual para cada lente."
 
             pdf.multi_cell(0, 5, self.texto_seguro(implicaciones))
             pdf.ln(8)
@@ -794,7 +926,7 @@ class PDFReportGenerator:
             pdf.set_font('Arial', 'B', 12)
             pdf.cell(0, 8, self.texto_seguro(titulo), 0, 1, 'L')
             pdf.set_font('Arial', '', 10)
-            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas.get(clave, 0):.4f}"))
+            pdf.multi_cell(0, 6, self.texto_seguro(f"Valor: {medidas_px.get(clave, 0):.4f}"))
             pdf.multi_cell(0, 6, self.texto_seguro(explicacion))
             pdf.ln(3)
         
@@ -814,6 +946,11 @@ class PDFReportGenerator:
         add_prop('Curvatura del Contorno Facial', 'curvatura', "Medida de la variacion del contorno facial. Valores altos indican contornos mas curvos, valores bajos indican contornos mas rectos.")
         pdf.ln(10)
         
+        # ====================================================
+        # SECCIÓN COMENTADA: RECOMENDACIONES OPTICAS PERSONALIZADAS
+        # Se mantiene comentada según solicitud del usuario
+        # ====================================================
+        """
         # --- RECOMENDACIONES OPTICAS PERSONALIZADAS ---
         if recomendaciones:
             pdf.set_font('Arial', 'B', 18)
@@ -872,6 +1009,10 @@ class PDFReportGenerator:
                 pdf.set_draw_color(200, 200, 200)
                 pdf.line(10, pdf.get_y(), 200, pdf.get_y())
                 pdf.ln(10)
+        """
+        # ====================================================
+        # FIN DE SECCIÓN COMENTADA
+        # ====================================================
 
     def generar_pdf(self, analisis, output_path="analisis_facial.pdf"):
         """Generar PDF con el análisis completo"""
@@ -949,18 +1090,10 @@ class PDFReportGenerator:
             # Página 2 - INFORME DETALLADO COMPLETO
             pdf.add_page()
             
-            # Verificar si tenemos análisis pupilar y agregarlo a las medidas
-            if 'analisis_pupilar' in analisis:
-                # Combinar medidas regulares con análisis pupilar
-                medidas_completas = analisis.get('medidas', {}).copy()
-                medidas_completas.update(analisis['analisis_pupilar'])
-            else:
-                medidas_completas = analisis.get('medidas', {})
-            
             # Generar sección detallada de medidas CON recomendaciones
             self.generar_informe_detallado_medidas(
                 pdf,
-                medidas_completas, 
+                analisis,  # Pasamos el análisis completo
                 analisis.get('recomendaciones', [])
             )
             
