@@ -297,3 +297,4 @@ OptiScan/
 ```
 
 Para cualquier problema o pregunta, revisa la sección de Solución de Problemas o consulta la documentación de cada biblioteca utilizada.
+
